@@ -360,7 +360,7 @@ table.rk tr.top3 td{background:#f7efe7;}
         </div>
         <div class="start-wrap"><button id="btn-goranking" class="start-btn rank-btn" aria-label="Ranking"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#333333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 13.5v7.5M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 4H4v2a3 3 0 0 0 3 3M17 4h3v2a3 3 0 0 1-3 3"/></svg></button></div>
       </div>
-      <div class="app-ver">v140</div>
+      <div class="app-ver">v141</div>
       <div id="pending-sync" class="pending-sync"></div>
       </div>
     </div>
@@ -2667,6 +2667,10 @@ function members(d,t){ var p=(d&&d.pl)||{}; return Object.keys(p).filter(functio
 function teamsIn(d){ var r=[], t; for(t=1;t<=(d.nT||2);t++) if(members(d,t).length) r.push(t); return r; }
 function chip(t,txt){ var X=TEAMS[t]; return '<span class="mx-chip" style="background:'+X.c+';color:'+X.t+'">'+(txt||X.n)+'</span>'; }
 function total(d){ return A().total(d.cfg||{}); }
+function surpW(cfg){ var n=A().total(cfg||{}), w=[], i; for(i=0;i<n;i++) w.push(Math.round(SURP_MIN+Math.random()*(SURP_MAX-SURP_MIN))); return w; }
+/* SORPRESA (27-nov, Roberto: Reaction, Processing 1-3, Ball, Lights): nadie sabe a que movil le toca. Sin marco ni pitido; el movil activo
+   se ve igual que los demas (idle) durante una espera al azar SURP_MIN-SURP_MAX y entonces aparece el estimulo de golpe. */
+var SURP_MIN=1000, SURP_MAX=3000;
 function isPts(){ return A().metric==='pts'; }   /* resultado por PUNTOS (p. ej. 900): Individual = suma; Grupos = todos terminan y gana quien mas suma */
 function teamPts(d,t){ var H=(d.tm&&d.tm[t]&&d.tm[t].hits)||{}, k, s=0; for(k in H) s+=(H[k].pts||0); return s; }
 function modeTxt(d){ return (d.kind==='grp'?'Grupos':'Individual')+' · '+(A().modeTxt?A().modeTxt(d.cfg||{}):''); }
@@ -2728,10 +2732,12 @@ function start(){
       if(teamsIn(d).length<2) return null;
       var tm={}, t, m;
       for(t=1;t<=d.nT;t++){ m=members(d,t); tm[t]=m.length?{step:0, active:m[Math.floor(Math.random()*m.length)], prev:'', out:false, fin:0, hits:{}, fail:{}}:{step:0, empty:true, out:true}; }
-      return {state:'count', set:A().newSet(d.cfg||{},'grp',[]), tm:tm, round:rnd, tPlay:0, win:0, end:{}};
+      var sg=A().newSet(d.cfg||{},'grp',[]); if(A().surprise) sg.__w=surpW(d.cfg);
+      return {state:'count', set:sg, tm:tm, round:rnd, tPlay:0, win:0, end:{}};
     }
     var ss=stations(d); if(ss.length<2) return null;
-    return {state:'count', set:A().newSet(d.cfg||{},'ind',ss), step:0, active:ss[Math.floor(Math.random()*ss.length)], prev:'', hits:{}, end:{}, round:rnd, tPlay:0};
+    var si=A().newSet(d.cfg||{},'ind',ss); if(A().surprise) si.__w=surpW(d.cfg);
+    return {state:'count', set:si, step:0, active:ss[Math.floor(Math.random()*ss.length)], prev:'', hits:{}, end:{}, round:rnd, tPlay:0};
   }).then(function(ok){
     if(!ok) return;
     setTimeout(function(){ T().tx(code,function(d){ if(!d || d.state!=='count' || d.round!==rnd) return null; return {state:'play', tPlay:'__TS__'}; }).catch(function(){}); }, 3000);
@@ -2770,7 +2776,7 @@ function play(d){
     part=!!(d.st&&d.st[M.sid]); P.style.removeProperty('--mxc');
     q('mxProg').textContent=d.step+' / '+tot;
     q('mxWho').textContent=part?('Estación '+d.st[M.sid].n):('Activa: estación '+((d.st[d.active]||{}).n||'--'));
-    if(!part) q('mxDir').innerHTML='<b>'+d.step+'</b><span>de '+tot+'</span><em>Turno de la estación '+((d.st[d.active]||{}).n||'--')+'</em>';
+    if(!part) q('mxDir').innerHTML='<b>'+d.step+'</b><span>de '+tot+'</span><em>'+(A().surprise?'En juego':'Turno de la estación '+((d.st[d.active]||{}).n||'--'))+'</em>';
   }
   P.classList.toggle('dir', !part);
   if(!part){ endTurn(); return; }
@@ -2778,9 +2784,15 @@ function play(d){
   if(mt){
     var key=d.round+':'+(team||0)+':'+mt.step;
     if(M.turnKey!==key){
-      endTurn(); M.turnKey=key; M.idleKey=''; P.classList.add('on'); sndOn();
+      endTurn(); M.turnKey=key; M.idleKey=''; if(!A().surprise){ P.classList.add('on'); sndOn(); }
       var cx=ctxOf(d,mt.step,team), doneCalled=false;
-      M.clean=A().active(stage, cx, function(res){ if(doneCalled || M.turnKey!==key) return; doneCalled=true; result(d, mt, team, res||{}); });
+      var cb=function(res){ if(doneCalled || M.turnKey!==key) return; doneCalled=true; result(d, mt, team, res||{}); };
+      if(A().surprise){   /* se ve como los demas moviles y, tras la espera, el estimulo de golpe */
+        var ci=Object.assign({}, cx, {playing:true}); try{ A().idle(stage, ci); }catch(e){}
+        var inner=null, wt=(cx.set.__w && cx.set.__w[mt.step]!=null)?cx.set.__w[mt.step]:1500;
+        var tmo=setTimeout(function(){ if(M.turnKey===key) inner=A().active(stage, cx, cb); }, wt);
+        M.clean=function(){ clearTimeout(tmo); if(inner) inner(); };
+      } else M.clean=A().active(stage, cx, cb);
     }
     return;
   }
@@ -2903,7 +2915,7 @@ function drawB(g,t){
   g.beginPath(); g.arc(x,y-r*0.06,r*0.82,Math.PI*1.1,Math.PI*1.9); g.lineWidth=r*0.08; g.strokeStyle='rgba(255,255,255,0.45)'; g.stroke();
 }
 function frame(stage,lab,idle){ stage.innerHTML='<div class="bcm'+(idle?' idle':'')+'"><canvas></canvas>'+(lab?'<div class="bcm-t">'+lab+'</div>':'')+'</div>'; return stage.firstChild; }
-window.MPA={
+window.MPA={ surprise:true,   /* 27-nov: sin aviso de a quien le toca */
   id:'ballcoordination', name:'Ball Coordination',
   opts:function(){ return [ {k:'mo', label:'Juego', items:[['normal','Normal'],['extremo','Extremo']], def:'normal'}, {k:'n', label:'Dianas', items:[['15','15'],['30','30']], def:'15'} ]; },
   total:function(cfg){ return +cfg.n||15; },
