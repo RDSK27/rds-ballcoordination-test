@@ -360,7 +360,7 @@ table.rk tr.top3 td{background:#f7efe7;}
         </div>
         <div class="start-wrap"><button id="btn-goranking" class="start-btn rank-btn" aria-label="Ranking"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#333333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 13.5v7.5M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 4H4v2a3 3 0 0 0 3 3M17 4h3v2a3 3 0 0 1-3 3"/></svg></button></div>
       </div>
-      <div class="app-ver">v157</div>
+      <div class="app-ver">v158</div>
       <div id="pending-sync" class="pending-sync"></div>
       </div>
     </div>
@@ -3204,8 +3204,8 @@ function end(d){
    de la bola = fallo (en la app resta vidas o anula; en Multi termina / elimina). Salidas iguales para todos los equipos.
    v2 (29-nov, Roberto): NORMAL = la bola sale del CENTRO en cualquier direccion (angulo al azar, igual para todos los equipos); Extremo
    sigue saliendo de arriba/abajo. FALLOS: tocar fuera ya no termina a la primera: 1.er fallo = la bola se pone rojo suave, 2.o = casi
-   blanca, 3.o = se termina (Individual) / equipo eliminado (Grupos). Los fallos se cuentan en TODA la partida del deportista o del
-   equipo (nucleo: mpMiss / ctx.miss), asi que la bola de los turnos siguientes ya sale con el color que toque. Colores X_FACE del x2. */
+   blanca, 3.o = se termina (Individual) / equipo eliminado (Grupos). Los fallos son POR CADA BOLA (Roberto, 29-nov): cada turno
+   empieza con la bola roja (en Extremo, la pareja de bolas del turno comparte los 3 fallos). Colores X_FACE del x2. */
 (function(){
 var RPCT=0.10, SPD=1.20, HITF=1.45, ANG_STEP=(typeof ANGLE_STEP==='number')?ANGLE_STEP:4, ANG_MAX=(typeof ANGLE_MAX==='number')?ANGLE_MAX:70, RAMP=(typeof SPEED_RAMP==='number')?SPEED_RAMP:1, LAT=(typeof LAT_CORRECTION==='number')?LAT_CORRECTION:30, TR=14;
 (function(){ var s=document.createElement('style'); s.textContent=
@@ -3250,7 +3250,7 @@ window.MPA={ surprise:true,   /* 27-nov: sin aviso de a quien le toca */
     }
     if(ctx.cfg.mo!=='extremo'){ var na=(p.na!=null)?p.na:Math.random()*Math.PI*2; var b0={kind:'red', x:W/2, y:H/2, r:r, vx:Math.cos(na)*spd, vy:Math.sin(na)*spd, b:0, slow:false, trail:[], t0:performance.now()}; }   /* Normal: desde el centro */
     var balls=[ctx.cfg.mo!=='extremo'?b0:mk('red',p.rx,p.rs,p.ra)]; if(ctx.cfg.mo==='extremo') balls.push(mk('black',p.bx,p.bs,p.ba));
-    var rts=[], fin=false, raf=0, last=performance.now(), miss=ctx.miss||0; root.__balls=balls;   /* (solo para las pruebas automaticas) */
+    var rts=[], fin=false, raf=0, last=performance.now(), miss=0;   /* 29-nov (Roberto): los 3 fallos son POR CADA BOLA: cada turno la bola sale roja otra vez */ root.__balls=balls;   /* (solo para las pruebas automaticas) */
     function loop(ts){
       if(fin) return; var now=performance.now(), dt=Math.min(0.05,(now-last)/1000); last=now;
       g.clearRect(0,0,W,H);
@@ -3271,10 +3271,9 @@ window.MPA={ surprise:true,   /* 27-nov: sin aviso de a quien le toca */
       if(best<0){   /* fallo: la bola se aclara; al tercero se acaba */
         miss++; try{ if(typeof soundMiss==='function') soundMiss(); }catch(_){}
         if(miss>=MAXF){ fin=true; cancelAnimationFrame(raf); done({ok:false, msg:'Tres fallos (tocar fuera de la bola)'}); return; }
-        try{ window.mpMiss&&mpMiss(miss); }catch(_){}
         return; }
       rts.push(Math.max(1,performance.now()-balls[best].t0-LAT)); balls.splice(best,1);
-      if(!balls.length){ fin=true; cancelAnimationFrame(raf); g.clearRect(0,0,W,H); done({ok:true, rt:rts.reduce(function(a,b){ return a+b; },0)/rts.length, miss:miss}); }
+      if(!balls.length){ fin=true; cancelAnimationFrame(raf); g.clearRect(0,0,W,H); done({ok:true, rt:rts.reduce(function(a,b){ return a+b; },0)/rts.length}); }
     }
     root.addEventListener('pointerdown', down, {passive:false});
     return function(){ fin=true; cancelAnimationFrame(raf); root.removeEventListener('pointerdown', down); };
