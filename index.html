@@ -360,7 +360,7 @@ table.rk tr.top3 td{background:#f7efe7;}
         </div>
         <div class="start-wrap"><button id="btn-goranking" class="start-btn rank-btn" aria-label="Ranking"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#333333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 13.5v7.5M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 4H4v2a3 3 0 0 0 3 3M17 4h3v2a3 3 0 0 1-3 3"/></svg></button></div>
       </div>
-      <div class="app-ver">v158</div>
+      <div class="app-ver">v159</div>
       <div id="pending-sync" class="pending-sync"></div>
       </div>
     </div>
@@ -2386,7 +2386,7 @@ var TEAMS=[null,{n:'Rojo',c:'#b03020',f:'#b03020',t:'#fff',l:'#e84030'},{n:'Azul
 /* 28-nov (Roberto): NOMBRE opcional de cada equipo (p. ej. DELANTEROS), lo pone el entrenador en Crear sala; se guarda en la sala (d.tn) */
 function tname(d,t){ var n=d&&d.tn&&d.tn[t]; return n?String(n):TEAMS[t].n; }
 function tnClean(v){ return String(v||'').replace(/[^0-9A-Za-zÀ-ÿ ]/g,'').replace(/^\s+/,'').toUpperCase().slice(0,10); }
-var M={ built:false, on:false, code:'', sid:'', role:'', d:null, unsub:null, view:'', kind:'ind', nT:2, role0:'est', cfg:{}, tn:['','','','',''], rc:null,
+var M={ built:false, on:false, code:'', sid:'', role:'', d:null, unsub:null, view:'', kind:'ind', nT:2, role0:'dir', cfg:{}, tn:['','','','',''], rc:null,
         turnKey:'', clean:null, busy:false, idleKey:'', cdIv:0, tickIv:0, tLocal:0, lastRound:-1, wl:null, ac:null };
 function q(id){ return document.getElementById(id); }
 function A(){ return window.MPA; }
@@ -2595,6 +2595,8 @@ function css(){
   '#mpx .mr-nm{max-width:96%;overflow:hidden;white-space:nowrap;font:900 10px Arial,sans-serif;letter-spacing:.04em;text-transform:uppercase;padding:2px 6px;border-radius:3px;border:2px solid #000;}',
   '#mpx .mr-ln.n4 .mr-nm{font-size:9px;letter-spacing:0;padding:2px 3px;}',
   '#mpx .mr-gap{position:absolute;top:50px;left:0;right:0;text-align:center;font:900 11px Arial,sans-serif;color:#aaa;z-index:2;}',
+  '#mpx .mr-gap.mr-pts{top:46px;line-height:1;}#mpx .mr-gap.mr-pts b{display:block;font:900 30px Arial,sans-serif;font-variant-numeric:tabular-nums;text-shadow:0 2px 6px rgba(0,0,0,.6);}#mpx .mr-gap.mr-pts small{display:block;font:900 9px Arial,sans-serif;letter-spacing:.14em;color:#ccc;margin-top:2px;}#mpx .mr-ln.n4 .mr-gap.mr-pts b{font-size:24px;}',
+  '#mpx .mr-ln.pts .mr-gap.mr-pts{top:8px;}#mpx .mr-ln.pts .mr-flag{top:58px;}#mpx .mr-ln.pts .mr-fin{top:76px;}#mpx .mr-ln.pts .mr-trk{top:81px;}',   /* puntos encima de la meta: la ficha no los tapa al llegar */
   '#mpx .mr-l.out .mr-tr{opacity:.25;}#mpx .mr-l.out .mr-ft{opacity:.55;}',
   '#mpx .mr-xo{display:none;position:absolute;left:50%;top:45%;transform:translate(-50%,-50%) rotate(-70deg);font:900 13px Arial,sans-serif;letter-spacing:.14em;color:#e84030;border:2px solid #e84030;padding:2px 6px;border-radius:3px;white-space:nowrap;z-index:4;background:rgba(0,0,0,.6);}#mpx .mr-l.out .mr-xo{display:block;}',
   '#mpx .mr-tk{flex:none;height:44px;background:#000;border-top:4px solid #b03020;display:flex;align-items:center;gap:8px;padding:0 12px;overflow:hidden;}',
@@ -2737,7 +2739,7 @@ function drawCreate(){
   o.forEach(function(r){ h+='<div class="mx-lbl">'+esc(r.label)+'</div>'+seg(r.k,r.items,M.cfg[r.k]); });
   var rl=(A().rules?A().rules(M.cfg,M.kind):'')||'';
   h+='<div class="mx-hint">'+(g?(isEnd()?'Fallo = el equipo se queda con lo completado. ':'Fallo = equipo eliminado. '):'Un fallo termina. ')+esc(rl)+'</div></div>';
-  h+='<div class="mx-card"><div class="mx-lbl">Mi m&oacute;vil</div>'+seg('role',[['est',g?'Juego (Rojo)':'Participa'],['dir','Solo dirijo']],M.role0);
+  h+='<div class="mx-card"><div class="mx-lbl">Mi m&oacute;vil</div>'+seg('role',[['dir','Solo dirijo'],['est',g?'Juego (Rojo)':'Participa']],M.role0)   /* 29-nov (Roberto): Solo dirijo a la izquierda y por defecto */;
   if(!(g && M.role0==='dir')){
     h+='<div class="mx-lbl">'+(g?'Tus iniciales':'Deportista')+'</div><div class="mx-ath"><input id="mxAthIni" type="text" maxlength="3" placeholder="INI" autocomplete="off" value="'+esc(keepIni)+'">';
     var hs=homeSport(); if(!g && hs) h+='<select id="mxAthSp">'+hs.innerHTML+'</select>';
@@ -3056,7 +3058,7 @@ function rcSay(txt,col){ var o=q('mrTk'); if(!o) return; var s=document.createEl
 function rcBuild(d,ts,key){
   var tot=total(d), h='<div class="mr"><div class="mr-top"><span class="mr-live" id="mrLive"><i></i><span>EN DIRECTO</span></span><span class="mr-code">Sala '+esc(M.code.slice(1))+'</span><button type="button" class="mr-x" data-a="stop" aria-label="Parar">&#10005;</button></div>'
     +'<div class="mr-clk"><small>TIEMPO DE CARRERA</small><b id="mrClk">0,0<span>s</span></b><div class="mr-meta">'+(isEnd()?'Hasta que fallen &middot; '+esc(unitTxt()):(isPts()?'Meta: '+tot+' ejercicios &middot; gana quien m&aacute;s suma':'Meta: '+tot+' aciertos'))+'</div></div>'
-    +'<div class="mr-ln'+(ts.length>=4?' n4':'')+'">'+(isEnd()?'<div class="mr-need" id="mrNeed"><span></span></div>':'<div class="mr-fin"></div><div class="mr-flag">META</div>')+'<div class="mr-st"></div>';
+    +'<div class="mr-ln'+(ts.length>=4?' n4':'')+(isPts()?' pts':'')+'">'+(isEnd()?'<div class="mr-need" id="mrNeed"><span></span></div>':'<div class="mr-fin"></div><div class="mr-flag">META</div>')+'<div class="mr-st"></div>';
   ts.forEach(function(t){ var X=TEAMS[t];
     h+='<div class="mr-l" id="mrL'+t+'"><span class="mr-gap" id="mrG'+t+'"></span><span class="mr-xo">ELIMINADO</span><div class="mr-trk"><div class="mr-tr" id="mrR'+t+'" style="background:linear-gradient(0deg,'+X.l+'33,'+X.l+')"></div>'
       +'<div class="mr-tok" id="mrT'+t+'"><div style="background:radial-gradient(circle at 35% 30%,'+X.l+' 0%,'+X.c+' 55%,#000 140%);color:'+X.t+'">0</div></div></div>'
@@ -3091,7 +3093,8 @@ function race(d){
     tk.classList.toggle('lead', t===lead && !S.out && rcVal(d,t)>0); tk.classList.toggle('out',!!S.out);
     q('mrL'+t).classList.toggle('out',!!S.out);
     pe.innerHTML=(S.out && !isEnd())?'--':(i+1)+'<sup>&ordm;</sup>'; pe.className='mr-pos'+(i===0&&(!S.out||isEnd())?' p1':'');
-    q('mrG'+t).textContent=isPts()?(S.out?'':teamPts(d,t)+' pts'):(isEnd()?((t===lead||(LD.step||0)===st)?'':'-'+((LD.step||0)-st)):((S.out||t===lead||LD.out||(LD.step||0)===st)?'':'-'+((LD.step||0)-st)));
+    if(isPts()){ var gp=q('mrG'+t); gp.className='mr-gap mr-pts'; gp.style.color=(t===lead && rcVal(d,t)>0)?'#ffd34d':TEAMS[t].l; gp.innerHTML=S.out?'':'<b>'+teamPts(d,t)+'</b><small>PUNTOS</small>'; } else   /* 29-nov (Roberto, 900): la suma de puntos de cada equipo, en GRANDE y en su color (el que va primero, en dorado) */
+    q('mrG'+t).textContent=(isEnd()?((t===lead||(LD.step||0)===st)?'':'-'+((LD.step||0)-st)):((S.out||t===lead||LD.out||(LD.step||0)===st)?'':'-'+((LD.step||0)-st)));
   });
   /* hasta que fallen: si solo queda un equipo en juego y va por detras, linea dorada con lo que necesita para ganar */
   var nd=q('mrNeed');
