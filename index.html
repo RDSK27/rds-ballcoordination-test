@@ -360,7 +360,7 @@ table.rk tr.top3 td{background:#f7efe7;}
         </div>
         <div class="start-wrap"><button id="btn-goranking" class="start-btn rank-btn" aria-label="Ranking"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#333333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 13.5v7.5M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 4H4v2a3 3 0 0 0 3 3M17 4h3v2a3 3 0 0 1-3 3"/></svg></button></div>
       </div>
-      <div class="app-ver">v156</div>
+      <div class="app-ver">v157</div>
       <div id="pending-sync" class="pending-sync"></div>
       </div>
     </div>
@@ -2893,7 +2893,7 @@ function start(){
     }
     var ss=stations(d); if(ss.length<2) return null;
     var si=A().newSet(d.cfg||{},'ind',ss); if(A().surprise) si.__w=surpW(d.cfg);
-    return {state:'count', set:si, step:0, active:ss[Math.floor(Math.random()*ss.length)], prev:'', hits:{}, end:{}, round:rnd, tPlay:0};
+    return {state:'count', set:si, step:0, active:ss[Math.floor(Math.random()*ss.length)], prev:'', hits:{}, end:{}, round:rnd, tPlay:0, miss:0};
   }).then(function(ok){
     if(!ok) return;
     setTimeout(function(){ T().tx(code,function(d){ if(!d || d.state!=='count' || d.round!==rnd) return null; return {state:'play', tPlay:'__TS__'}; }).catch(function(){}); }, 3000);
@@ -2917,9 +2917,17 @@ function myTurn(d){   /* {kind, step, team} si a este movil le toca ahora; null 
 function ctxOf(d,step,team){ var nm={}, k; if(d.kind==='grp'){ for(k in (d.pl||{})) nm[k]=d.pl[k].ini||'?'; } else { for(k in (d.st||{})) nm[k]='E'+d.st[k].n; }
   return {kind:d.kind, cfg:d.cfg||{}, set:d.set||{}, step:step, total:total(d), sid:M.sid, n:(d.st&&d.st[M.sid])?d.st[M.sid].n:0, team:team||0, round:d.round,
     hits:(d.kind==='grp'?((d.tm&&d.tm[team]&&d.tm[team].hits)||{}):(d.hits||{})), names:nm,
-    act:(d.kind==='grp'?((d.tm&&d.tm[team]||{}).active||''):(d.active||'')), pg:(d.kind==='grp'?((d.tm&&d.tm[team]||{}).pg||null):null)}; }
+    act:(d.kind==='grp'?((d.tm&&d.tm[team]||{}).active||''):(d.active||'')), miss:(d.kind==='grp'?((d.tm&&d.tm[team]||{}).miss||0):(d.miss||0)), pg:(d.kind==='grp'?((d.tm&&d.tm[team]||{}).pg||null):null)}; }
 /* 28-nov: el movil al que le toca puede publicar su PROGRESO dentro del turno (p. ej. cartas acertadas de la cadena) para que lo vean
    sus companeros: window.mpProgress(n) -> tm.<equipo>.pg = {s: turno, n} (los demas lo reciben en idleUpd como ctx.pg) */
+/* 29-nov (Ball): FALLOS que no terminan a la primera, contados en toda la partida del equipo (Grupos) o del deportista (Individual):
+   el movil al que le toca guarda el total con mpMiss(n) (tm.<equipo>.miss o miss) y los turnos siguientes lo reciben en ctx.miss */
+window.mpMiss=function(n){
+  var d=M.d; if(!d) return; var me=d.pl&&d.pl[M.sid], t=me?me.t:0;
+  T().tx(M.code,function(r){ if(!r || r.state!=='play') return null; var u={};
+    if(r.kind==='grp'){ var X=r.tm&&r.tm[t]; if(!X || X.out || X.active!==M.sid) return null; u['tm.'+t+'.miss']=Math.max(X.miss||0,n); return u; }
+    if(r.active!==M.sid) return null; u.miss=Math.max(r.miss||0,n); return u; }).catch(function(){});
+};
 window.mpTurnOn=function(){ var P=q('mxPlay'); if(P) P.classList.add('on'); sndOn(); };
 window.mpProgress=function(n){
   var d=M.d, me=d&&d.pl&&d.pl[M.sid]; if(!d || d.kind!=='grp' || !me) return;
@@ -2989,7 +2997,7 @@ function result(d0, mt, team, res){
       var tot=A().total(r.cfg||{}), u={}, p, o, m;
       if(r.kind==='grp'){
         var R=r.tm&&r.tm[team]; if(!R || R.out || R.active!==sid || R.step!==step0) return null;
-        p='tm.'+team+'.'; u[p+'step']=step0+1; u[p+'prev']=sid; u[p+'hits.'+(step0+1)]={s:sid, at:'__TS__', rt:(res.rt==null?null:Math.round(res.rt)), pts:(res.pts==null?null:res.pts), x:(res.x==null?null:res.x)};
+        p='tm.'+team+'.'; u[p+'step']=step0+1; u[p+'prev']=sid; if(res.miss!=null) u[p+'miss']=Math.max(R.miss||0,res.miss);   /* fallos acumulados (Ball) tambien con el acierto, por si mpMiss llega tarde */ u[p+'hits.'+(step0+1)]={s:sid, at:'__TS__', rt:(res.rt==null?null:Math.round(res.rt)), pts:(res.pts==null?null:res.pts), x:(res.x==null?null:res.x)};
         if(isEnd()){
           var others=teamsIn(r).filter(function(x){ return x!==team; }), alive0=others.filter(function(x){ return !r.tm[x].out; }), mxOut=-1;
           others.forEach(function(x){ if(r.tm[x].out) mxOut=Math.max(mxOut, r.tm[x].step||0); });
@@ -3010,7 +3018,7 @@ function result(d0, mt, team, res){
         return u;
       }
       if(r.active!==sid || r.step!==step0) return null;
-      u.step=step0+1; u.prev=sid; u['hits.'+(step0+1)]={s:sid, at:'__TS__', rt:(res.rt==null?null:Math.round(res.rt)), pts:(res.pts==null?null:res.pts), x:(res.x==null?null:res.x)};
+      u.step=step0+1; u.prev=sid; if(res.miss!=null) u.miss=Math.max(r.miss||0,res.miss); u['hits.'+(step0+1)]={s:sid, at:'__TS__', rt:(res.rt==null?null:Math.round(res.rt)), pts:(res.pts==null?null:res.pts), x:(res.x==null?null:res.x)};
       if(step0+1>=tot){ u.state='end'; u.end={r:'done', at:'__TS__'}; }
       else if(A().fair) u.active=nextFair(stations(r), r.hits, sid);
       else { o=(A().surprise && stations(r).length===2)?stations(r):stations(r).filter(function(x){ return x!==sid; }); u.active=o[Math.floor(Math.random()*o.length)]; }
@@ -3193,7 +3201,11 @@ function end(d){
    tocarla lo antes posible. Extremo = salen DOS a la vez (roja desde arriba y negra desde abajo) y hay que tocar las dos.
    Como la app: radio 10 % del lado menor, zona de toque x1,45, velocidad que sube a lo largo de la partida (SPEED_RAMP), angulo que
    crece en las 5 primeras, frena un 15 % tras 2 rebotes; tiempo = desde que sale hasta tocarla (menos LAT_CORRECTION). Tocar fuera
-   de la bola = fallo (en la app resta vidas o anula; en Multi termina / elimina). Salidas iguales para todos los equipos. */
+   de la bola = fallo (en la app resta vidas o anula; en Multi termina / elimina). Salidas iguales para todos los equipos.
+   v2 (29-nov, Roberto): NORMAL = la bola sale del CENTRO en cualquier direccion (angulo al azar, igual para todos los equipos); Extremo
+   sigue saliendo de arriba/abajo. FALLOS: tocar fuera ya no termina a la primera: 1.er fallo = la bola se pone rojo suave, 2.o = casi
+   blanca, 3.o = se termina (Individual) / equipo eliminado (Grupos). Los fallos se cuentan en TODA la partida del deportista o del
+   equipo (nucleo: mpMiss / ctx.miss), asi que la bola de los turnos siguientes ya sale con el color que toque. Colores X_FACE del x2. */
 (function(){
 var RPCT=0.10, SPD=1.20, HITF=1.45, ANG_STEP=(typeof ANGLE_STEP==='number')?ANGLE_STEP:4, ANG_MAX=(typeof ANGLE_MAX==='number')?ANGLE_MAX:70, RAMP=(typeof SPEED_RAMP==='number')?SPEED_RAMP:1, LAT=(typeof LAT_CORRECTION==='number')?LAT_CORRECTION:30, TR=14;
 (function(){ var s=document.createElement('style'); s.textContent=
@@ -3202,12 +3214,15 @@ var RPCT=0.10, SPD=1.20, HITF=1.45, ANG_STEP=(typeof ANGLE_STEP==='number')?ANGL
  +'.bcm .bcm-t{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:800 14px Arial,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#999;}'
  +'.bcm.idle{opacity:.6;}';
  document.head.appendChild(s); })();
-function drawB(g,t){
-  var x=t.x, y=t.y, r=t.r, black=(t.kind==='black'), n=t.trail.length, s;
-  for(s=0;s<n-1;s++){ var f=(s+1)/n; g.globalAlpha=0.30*f*f; g.beginPath(); g.arc(t.trail[s].x,t.trail[s].y,r*(0.48+0.50*f),0,Math.PI*2); g.fillStyle=black?'#111111':'#b03020'; g.fill(); }
+var MAXF=3;
+var FACE_R=(typeof X_FACE!=='undefined')?X_FACE:[['#6e1810','#d9614f','#b03020','#8a2015'],['#b5685c','#f4bdb2','#e08d7e','#cc7768'],['#c9a7a1','#ffffff','#f8ecea','#eddcd8']];
+var FACE_B=(typeof X_FACE_B!=='undefined')?X_FACE_B:[['#050505','#9a9a9a','#333333','#161616'],['#555555','#d0d0d0','#8c8c8c','#707070'],['#a8a8a8','#ffffff','#efefef','#dedede']];
+function drawB(g,t,lv){
+  var x=t.x, y=t.y, r=t.r, black=(t.kind==='black'), n=t.trail.length, s, F=(black?FACE_B:FACE_R)[Math.min(lv||0,2)];
+  for(s=0;s<n-1;s++){ var f=(s+1)/n; g.globalAlpha=0.30*f*f; g.beginPath(); g.arc(t.trail[s].x,t.trail[s].y,r*(0.48+0.50*f),0,Math.PI*2); g.fillStyle=F[2]; g.fill(); }
   g.globalAlpha=1;
-  g.beginPath(); g.arc(x,y,r,0,Math.PI*2); g.fillStyle=black?'#050505':'#6e1810'; g.fill();
-  var gr=g.createLinearGradient(x,y-r*0.8,x,y+r*0.8); gr.addColorStop(0,black?'#9a9a9a':'#d9614f'); gr.addColorStop(0.5,black?'#333333':'#b03020'); gr.addColorStop(1,black?'#161616':'#8a2015');
+  g.beginPath(); g.arc(x,y,r,0,Math.PI*2); g.fillStyle=F[0]; g.fill();
+  var gr=g.createLinearGradient(x,y-r*0.8,x,y+r*0.8); gr.addColorStop(0,F[1]); gr.addColorStop(0.5,F[2]); gr.addColorStop(1,F[3]);
   g.beginPath(); g.arc(x,y,r*0.82,0,Math.PI*2); g.fillStyle=gr; g.fill();
   g.beginPath(); g.arc(x,y-r*0.06,r*0.82,Math.PI*1.1,Math.PI*1.9); g.lineWidth=r*0.08; g.strokeStyle='rgba(255,255,255,0.45)'; g.stroke();
 }
@@ -3217,10 +3232,10 @@ window.MPA={ surprise:true,   /* 27-nov: sin aviso de a quien le toca */
   opts:function(){ return [ {k:'mo', label:'Juego', items:[['normal','Normal'],['extremo','Extremo']], def:'normal'}, {k:'n', label:'Dianas', items:[['15','15'],['30','30']], def:'15'} ]; },
   total:function(cfg){ return +cfg.n||15; },
   modeTxt:function(cfg){ return (cfg.mo==='extremo'?'Extremo':'Normal')+' · '+(cfg.n||15); },
-  rules:function(cfg){ return (cfg.mo==='extremo'?'Salen dos bolas (roja arriba, negra abajo): toca las dos. ':'Toca la bola lo antes posible. ')+'Tocar fuera de la bola es fallo.'; },
+  rules:function(cfg){ return (cfg.mo==='extremo'?'Salen dos bolas (roja arriba, negra abajo): toca las dos. ':'La bola sale del centro: tócala lo antes posible. ')+'Tocar fuera = fallo: al tercero se acaba.'; },
   newSet:function(cfg){
     var n=+cfg.n||15, i, b=[];
-    for(i=0;i<n;i++) b.push({rx:Math.random(), rs:(i<5?(i%2?-1:1):(Math.random()<0.5?1:-1)), ra:Math.random(), bx:Math.random(), bs:(Math.random()<0.5?1:-1), ba:Math.random()});
+    for(i=0;i<n;i++) b.push({rx:Math.random(), rs:(i<5?(i%2?-1:1):(Math.random()<0.5?1:-1)), ra:Math.random(), bx:Math.random(), bs:(Math.random()<0.5?1:-1), ba:Math.random(), na:Math.random()*Math.PI*2});
     return {b:b};
   },
   idle:function(stage,ctx){ frame(stage, ctx.out?'Equipo eliminado':(ctx.kind==='ind'?'Estación '+(ctx.n||''):'Espera tu turno'), true); },
@@ -3233,8 +3248,9 @@ window.MPA={ surprise:true,   /* 27-nov: sin aviso de a quien le toca */
       var cap=Math.min(ANG_MAX, Math.atan2(distWall,distLine)*180/Math.PI*0.95), deg=(k<5)?Math.min(cap,ANG_STEP*k):fa*cap, a=deg*Math.PI/180;
       return {kind:kind, x:x, y:y, r:r, vx:Math.sin(a)*spd*side, vy:(kind==='black'?-1:1)*Math.cos(a)*spd, b:0, slow:false, trail:[], t0:performance.now()};
     }
-    var balls=[mk('red',p.rx,p.rs,p.ra)]; if(ctx.cfg.mo==='extremo') balls.push(mk('black',p.bx,p.bs,p.ba));
-    var rts=[], fin=false, raf=0, last=performance.now(); root.__balls=balls;   /* (solo para las pruebas automaticas) */
+    if(ctx.cfg.mo!=='extremo'){ var na=(p.na!=null)?p.na:Math.random()*Math.PI*2; var b0={kind:'red', x:W/2, y:H/2, r:r, vx:Math.cos(na)*spd, vy:Math.sin(na)*spd, b:0, slow:false, trail:[], t0:performance.now()}; }   /* Normal: desde el centro */
+    var balls=[ctx.cfg.mo!=='extremo'?b0:mk('red',p.rx,p.rs,p.ra)]; if(ctx.cfg.mo==='extremo') balls.push(mk('black',p.bx,p.bs,p.ba));
+    var rts=[], fin=false, raf=0, last=performance.now(), miss=ctx.miss||0; root.__balls=balls;   /* (solo para las pruebas automaticas) */
     function loop(ts){
       if(fin) return; var now=performance.now(), dt=Math.min(0.05,(now-last)/1000); last=now;
       g.clearRect(0,0,W,H);
@@ -3243,7 +3259,7 @@ window.MPA={ surprise:true,   /* 27-nov: sin aviso de a quien le toca */
         if(t.x<t.r){ t.x=t.r; t.vx=Math.abs(t.vx); bo=true; } if(t.x>W-t.r){ t.x=W-t.r; t.vx=-Math.abs(t.vx); bo=true; }
         if(t.y<t.r){ t.y=t.r; t.vy=Math.abs(t.vy); bo=true; } if(t.y>H-t.r){ t.y=H-t.r; t.vy=-Math.abs(t.vy); bo=true; }
         if(bo){ t.b++; if(t.b>=2 && !t.slow){ t.vx*=0.85; t.vy*=0.85; t.slow=true; } }
-        t.trail.push({x:t.x,y:t.y}); if(t.trail.length>TR) t.trail.shift(); drawB(g,t);
+        t.trail.push({x:t.x,y:t.y}); if(t.trail.length>TR) t.trail.shift(); drawB(g,t,miss);
       });
       raf=requestAnimationFrame(loop);
     }
@@ -3252,9 +3268,13 @@ window.MPA={ surprise:true,   /* 27-nov: sin aviso de a quien le toca */
       if(e.cancelable) e.preventDefault(); if(fin) return;
       var rc=cv.getBoundingClientRect(), px=e.clientX-rc.left, py=e.clientY-rc.top, best=-1, bd=1e9, i;
       for(i=0;i<balls.length;i++){ var dx=px-balls[i].x, dy=py-balls[i].y, dd=Math.sqrt(dx*dx+dy*dy); if(dd<=balls[i].r*HITF && dd<bd){ bd=dd; best=i; } }
-      if(best<0){ fin=true; cancelAnimationFrame(raf); done({ok:false, msg:'Has tocado fuera de la bola'}); return; }
+      if(best<0){   /* fallo: la bola se aclara; al tercero se acaba */
+        miss++; try{ if(typeof soundMiss==='function') soundMiss(); }catch(_){}
+        if(miss>=MAXF){ fin=true; cancelAnimationFrame(raf); done({ok:false, msg:'Tres fallos (tocar fuera de la bola)'}); return; }
+        try{ window.mpMiss&&mpMiss(miss); }catch(_){}
+        return; }
       rts.push(Math.max(1,performance.now()-balls[best].t0-LAT)); balls.splice(best,1);
-      if(!balls.length){ fin=true; cancelAnimationFrame(raf); g.clearRect(0,0,W,H); done({ok:true, rt:rts.reduce(function(a,b){ return a+b; },0)/rts.length}); }
+      if(!balls.length){ fin=true; cancelAnimationFrame(raf); g.clearRect(0,0,W,H); done({ok:true, rt:rts.reduce(function(a,b){ return a+b; },0)/rts.length, miss:miss}); }
     }
     root.addEventListener('pointerdown', down, {passive:false});
     return function(){ fin=true; cancelAnimationFrame(raf); root.removeEventListener('pointerdown', down); };
