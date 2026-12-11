@@ -360,7 +360,7 @@ table.rk tr.top3 td{background:#f7efe7;}
         </div>
         <div class="start-wrap"><button id="btn-goranking" class="start-btn rank-btn" aria-label="Ranking"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#333333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 13.5v7.5M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 4H4v2a3 3 0 0 0 3 3M17 4h3v2a3 3 0 0 1-3 3"/></svg></button></div>
       </div>
-      <div class="app-ver">v169</div>
+      <div class="app-ver">v170</div>
       <div id="pending-sync" class="pending-sync"></div>
       </div>
     </div>
@@ -3743,5 +3743,176 @@ window.MPA={ surprise:true,   /* 27-nov: sin aviso de a quien le toca */
 })();
 </script>
 <!-- /RDS MULTI -->
+<!-- RDS LAB (nucleo + adaptador; generado por _parches-inc/lab-aplicar.js) -->
+<script>
+/* ================= RDS LAB · NUCLEO DEL ADAPTADOR (v1, 2026-12-11) =================
+   Comun a todas las apps. Solo hace algo si la app se abre con ?lab=1 (dentro del iframe de Lab, en SuiteRDS).
+   Sin ?lab=1 no cambia NADA de la app.
+   URL:  ?lab=1&session=<id sesion>&att=<id intento>&ini=XXX&dep=YYY&<opciones del modo propias de cada app>
+   App -> Lab (window.parent.postMessage, mismo origen), todos con {src:'rds-lab', v, type, app, sid, aid, t}:
+     ready  {opts, cfg, cfgTxt}            la app ha cargado y ya tiene puesto el modo pedido
+     start  {}                              el deportista ha pulsado START (empieza el intento)
+     trial  {trial}                         un ensayo (estimulo/respuesta) terminado
+     end    {status, reason, summary, trials, dur}   fin del intento: status 'completed' | 'failed'
+     saved  {ok}                            respuesta a la orden 'save'
+   Lab -> App (iframe.contentWindow.postMessage): {src:'rds-lab-host', cmd:'save'}  guarda el resultado en el ranking de la app.
+   El adaptador de cada app rellena: app, appName, opts, readCfg(), applyCfg(), cfgText(), hide (selectores CSS) y engancha sus funciones. */
+(function(){
+  var P=new URLSearchParams(location.search);
+  if(P.get('lab')!=='1'){ window.RDSLAB=null; return; }
+  var L=window.RDSLAB={ on:true, v:1, P:P, sid:P.get('session')||'', aid:P.get('att')||'',
+    ini:(P.get('ini')||'').toUpperCase().replace(/[^A-Z]/g,'').slice(0,3), dep:P.get('dep')||'',
+    app:'', appName:'', opts:[], cfg:{}, hide:[], cmds:{}, trials:[], t0:0, started:false, ended:false, last:null };
+  document.documentElement.classList.add('rds-lab');
+
+  L.send=function(type,data){
+    var m={src:'rds-lab', v:L.v, type:type, app:L.app, sid:L.sid, aid:L.aid, t:Date.now()}, k;
+    if(data) for(k in data) m[k]=data[k];
+    try{ if(window.parent && window.parent!==window) window.parent.postMessage(m, location.origin); else console.log('[RDS LAB]', m); }catch(e){}
+  };
+  /* Opciones del modo: se leen de la URL con el valor por defecto de cada una si falta o no es valido */
+  L.readCfg=function(){
+    var c={}; L.opts.forEach(function(o){ var v=P.get(o.k), ok=o.items.some(function(it){ return it[0]===v; }); c[o.k]=ok?v:o.def; });
+    if(L.fixCfg) c=L.fixCfg(c);
+    return c;
+  };
+  L.label=function(k,v){ var o=L.opts.filter(function(x){ return x.k===k; })[0]; if(!o) return v; var it=o.items.filter(function(x){ return x[0]===v; })[0]; return it?it[1]:v; };
+  L.cfgText=function(){ return L.opts.map(function(o){ return L.label(o.k,L.cfg[o.k]); }).join(' · '); };
+
+  /* Identidad del deportista: la manda Lab en la URL; se vuelve a poner antes de cada START por si algo la cambio */
+  L.applyIdentity=function(){
+    var iniEl=document.getElementById('user-ini-input')||document.getElementById('home-initials');
+    var sptEl=document.getElementById('user-sport-select')||document.getElementById('home-sport');
+    if(L.ini && iniEl && iniEl.value!==L.ini){ iniEl.value=L.ini; iniEl.dispatchEvent(new Event('input',{bubbles:true})); }
+    if(L.dep && sptEl && sptEl.value!==L.dep){ sptEl.value=L.dep; sptEl.dispatchEvent(new Event('change',{bubbles:true})); }
+  };
+
+  /* Envuelve una funcion global de la app (declarada con function) sin tocar su codigo */
+  L.wrap=function(name, before, after){
+    var f=window[name];
+    if(typeof f!=='function'){ console.warn('[RDS LAB] no encuentro la funcion '+name); return false; }
+    window[name]=function(){
+      var b; try{ if(before) b=before.apply(this,arguments); }catch(e){ console.error('[RDS LAB] '+name,e); }
+      var r=f.apply(this,arguments);
+      try{ if(after) after.call(this,arguments,r,b); }catch(e){ console.error('[RDS LAB] '+name,e); }
+      return r;
+    };
+    return true;
+  };
+
+  L.startAttempt=function(){ L.trials=[]; L.t0=Date.now(); L.started=true; L.ended=false; L.last=null; L.send('start',{}); };
+  L.trial=function(o){
+    if(!L.started || L.ended) return;
+    o.i=L.trials.length+1;
+    o.tRel=(o.tOn!=null)?(o.tOn-L.t0):null;   /* ms desde el START del intento */
+    L.trials.push(o); L.send('trial',{trial:o});
+  };
+  L.end=function(status,reason,summary){
+    if(!L.started || L.ended) return;
+    L.ended=true; L.last={status:status, reason:reason||null, summary:summary||{}};
+    L.send('end',{status:status, reason:reason||null, summary:summary||{}, cfg:L.cfg, trials:L.trials, dur:Date.now()-L.t0});
+  };
+
+  window.addEventListener('message', function(e){
+    if(e.origin!==location.origin || !e.data || e.data.src!=='rds-lab-host') return;
+    var h=L.cmds[e.data.cmd]; if(h) h(e.data);
+  });
+
+  /* Arranque: al terminar de cargar (despues de que la app restaure sus preferencias e identidad) */
+  L.boot=function(){
+    function go(){ setTimeout(function(){
+      var css=document.createElement('style');
+      css.textContent=L.hide.map(function(s){ return 'html.rds-lab '+s; }).join(',')+'{display:none!important;}'
+        +'html.rds-lab .rds-lab-tag{font:900 11px Arial,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#fff;background:#b03020;border-radius:4px;padding:6px 10px;margin:0 auto 10px;text-align:center;max-width:90%;}';
+      document.head.appendChild(css);
+      L.cfg=L.readCfg();
+      try{ L.applyCfg(L.cfg); }catch(e){ console.error('[RDS LAB] applyCfg',e); }
+      L.applyIdentity();
+      if(L.afterBoot) L.afterBoot();
+      L.send('ready',{opts:L.opts, cfg:L.cfg, cfgTxt:L.cfgText()});
+    },0); }
+    if(document.readyState==='complete') go(); else window.addEventListener('load', go);
+  };
+})();
+</script>
+<script>
+/* ================= RDS LAB · ADAPTADOR BALL COORDINATION (v1, 2026-12-11) =================
+   Paso 9 del BRIEF-rds-lab.md. Envuelve el motor real (no cambia ni una linea de la app). Solo actua con ?lab=1.
+   Modo = Modo (mo: normal/extremo/limite) x Bolas (n: 15/30/50; Limite sin numero fijo, como el ranking de la app).
+   Ensayos: cada bola interceptada (kind 'go', rt, prec = precision 0-1, stim = red/black) y cada toque fuera de la bola
+   (ok:false, err 'miss'; resta una vida pero NO anula: la app tiene vidas, 3 en Normal y 5 en Extremo/Limite).
+   Intento FALLIDO: 'fails' (se acaban las vidas: la app no deja guardar) o 'metralleta' (toques demasiado seguidos: anulado).
+   Limite: acaba al perder las vidas o al tocar la bola el suelo y queda COMPLETADO (reason 'fails' / 'floor'); va al ranking. */
+(function(){
+var L=window.RDSLAB; if(!L) return;
+L.app='ballcoordination'; L.appName='Ball Coordination';
+L.opts=[
+  {k:'mo', label:'Modo',  def:'normal', items:[['normal','Normal'],['extremo','Extremo'],['limite','Límite']]},
+  {k:'n',  label:'Bolas', def:'15',     items:[['15','15 bolas'],['30','30 bolas'],['50','50 bolas']]}
+];
+L.fixCfg=function(c){ if(c.mo==='limite') c.n='30'; return c; };   /* en Limite el numero no cuenta (la app marca el boton central) */
+function pick(rowId, attr, v){ var el=document.querySelector('#'+rowId+' .opt['+attr+'="'+v+'"]'); if(el) el.click(); }
+L.applyCfg=function(c){
+  if(isX2()) xToggle($('mode-x2'));
+  pick('mode-row','data-mode',c.mo);
+  if(c.mo!=='limite') pick('count-row','data-count',c.n);
+};
+function cfgOk(){ var c=L.cfg; return !isX2() && state.mode===c.mo && (c.mo==='limite' || state.count===+c.n); }
+L.hide=['#mode-section','#count-section','#mode-desc','.home-name-wrap','#home-sport','#btn-multi-wrap','#screen-home .home-btn-row .start-wrap',
+        '#res-save-row','#save-feedback','#posWrap','#screen-results .results-actions','#screen-game .results-actions'];
+L.afterBoot=function(){
+  var row=document.querySelector('#screen-home .home-btn-row');
+  if(row){ var tag=document.createElement('div'); tag.className='rds-lab-tag'; tag.textContent='LAB · '+L.cfgText(); row.parentNode.insertBefore(tag, row); }
+};
+function summary(){
+  var a=computeAggregates(state.trials||[]);
+  var o={ avg:a.hits?Math.round(a.avgRT):null, best:a.hits?Math.round(a.best):null, worst:a.hits?Math.round(a.worst):null, nRt:a.hits,
+          prec:Math.round(a.avgPrec), index:Math.round(a.index), misses:state.fails||0, total:state.mode==="limite"?null:state.count*(state.mode==="extremo"?2:1) };
+  if(state.mode==='limite') o.completedR=state.index;
+  return o;
+}
+function epoch(perf){ return Math.round(Date.now()-(performance.now()-perf)); }
+
+L.wrap('startGame', function(){ L.applyIdentity(); if(!cfgOk()) L.applyCfg(L.cfg); });
+L.wrap('beginPlay', null, function(){ if(state.active) L.startAttempt(); });
+/* flashTap(x,y,hit) se llama en cada toque valido, antes de que la app cierre el ejercicio (finishGame / endByFails dentro de handleTap) */
+L.wrap('flashTap', function(x, y, hit){
+  if(!L.started || L.ended) return;
+  if(hit){
+    var t=state.trials[state.trials.length-1]; if(!t) return;
+    var now=performance.now(), b=null, i;
+    for(i=0;i<state.balls.length;i++){ var d=Math.abs((now-state.balls[i].spawnTime-LAT_CORRECTION)-t.rt); if(!b || d<b.d) b={d:d, ball:state.balls[i]}; }
+    L.trial({ kind:'go', ok:true, rt:Math.round(t.rt), prec:Math.round(t.prec*1000)/1000, stim:b?b.ball.kind:null, tOn:b?epoch(b.ball.spawnTime):null });
+  } else {
+    L.trial({ kind:'go', ok:false, err:'miss', rt:null, tOn:Date.now() });
+  }
+});
+L.wrap('finishGame',  function(){ L.end('completed', null, summary()); });
+L.wrap('endByFails',  function(){ L.end('failed', 'fails', summary()); });
+L.wrap('annulGame',   function(reason){ L.end('failed', reason||'anulado', summary()); });
+L.wrap('endLimite',   function(reason){
+  if(!L.started || L.ended) return;
+  if(reason==='floor'){ var b=state.balls[0]; L.trial({ kind:'go', ok:false, err:'floor', rt:null, tOn:b?epoch(b.spawnTime):Date.now() }); }
+  L.end('completed', reason||'limit', summary());
+});
+
+var savedAid=null;
+L.cmds.save=function(){
+  var ok=false, why='';
+  if(!L.last || L.last.status!=='completed') why='no hay intento completado';
+  else if(savedAid===L.t0 || bcSaved) { ok=true; why='ya guardado'; }
+  else {
+    try{
+      L.applyIdentity();
+      var sv=$('res-save'); if(sv && sv.onclick && !sv.disabled){ sv.onclick(); ok=!!bcSaved; } else why='la app no ofrece guardar';
+      if(ok) savedAid=L.t0; else if(!why) why='la app no lo guardo';
+    }catch(e){ why=String(e&&e.message||e); }
+  }
+  L.send('saved',{ok:ok, why:why});
+};
+L.boot();
+})();
+</script>
+<!-- /RDS LAB -->
 </body>
 </html>
