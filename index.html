@@ -360,7 +360,7 @@ table.rk tr.top3 td{background:#f7efe7;}
         </div>
         <div class="start-wrap"><button id="btn-goranking" class="start-btn rank-btn" aria-label="Ranking"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#333333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 13.5v7.5M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 4H4v2a3 3 0 0 0 3 3M17 4h3v2a3 3 0 0 1-3 3"/></svg></button></div>
       </div>
-      <div class="app-ver">v178</div>
+      <div class="app-ver">v179</div>
       <div id="pending-sync" class="pending-sync"></div>
       </div>
     </div>
@@ -3377,6 +3377,7 @@ function result(d0, mt, team, res){
     var p0=TP(d0,team), u0={}, m0=members(d0,team), o0;
     u0[p0+'step']=step0+1; u0[p0+'prev']=sid; if(res.miss!=null) u0[p0+'miss']=Math.max(R0.miss||0,res.miss);
     u0[p0+'hits.'+(step0+1)]={s:sid, at:'__TS__', rt:(res.rt==null?null:Math.round(res.rt)), pts:(res.pts==null?null:res.pts), x:(res.x==null?null:res.x)};
+    if(res.ko){ u0[p0+'fails']=(R0.fails||0)+res.ko; u0[p0+'pf.'+sid]=((R0.pf||{})[sid]||0)+res.ko; }   /* fallos dentro de un turno que se ha completado (Squares) */
     if(step0+1>=tot0) u0[p0+'fin']='__TS__';   /* ha terminado: hora de llegada del servidor */
     else if(A().fair || isElim(d0)) u0[p0+'active']=nextFair(m0, R0.hits, sid);
     else { o0=(A().surprise && m0.length===2)?m0:m0.filter(function(x){ return x!==sid; }); if(!o0.length) o0=m0; u0[p0+'active']=o0[Math.floor(Math.random()*o0.length)]; }
@@ -3603,7 +3604,7 @@ function startDuel(d,rnd){
 function resultDuel(d0, mt, res){
   var sid=M.sid, step0=mt.step, me=(d0.ps||{})[sid]; if(M.busy || !me || (me.step||0)!==step0 || me.fin) return; M.busy=true;
   var u={}, p='ps.'+sid+'.';
-  if(res.ok){ u[p+'step']=step0+1; u[p+'hits.'+(step0+1)]={s:sid, at:'__TS__', rt:(res.rt==null?null:Math.round(res.rt)), pts:(res.pts==null?null:res.pts), x:(res.x==null?null:res.x)}; if(step0+1>=total(d0)) u[p+'fin']='__TS__'; }
+  if(res.ok){ u[p+'step']=step0+1; u[p+'hits.'+(step0+1)]={s:sid, at:'__TS__', rt:(res.rt==null?null:Math.round(res.rt)), pts:(res.pts==null?null:res.pts), x:(res.x==null?null:res.x)}; if(res.ko) u[p+'fails']=(me.fails||0)+res.ko; if(step0+1>=total(d0)) u[p+'fin']='__TS__'; }
   else { sndFail(); u[p+'try']=(me.try||0)+1; u[p+'fails']=(me.fails||0)+1; u[p+'fail']={msg:res.msg||'Fallo', at:'__TS__'}; }
   T().up(M.code,u).catch(function(){ M.busy=false; });
 }
@@ -3712,7 +3713,7 @@ function elWorst(d,t){
     if(isPts()){ if(a.c){ v=-a.p/a.c; tx=Math.round(a.p/a.c)+' puntos por turno'; } }
     else {
       if(a.k) v=a.rt/a.k;
-      if(R.active===s && !R.fin && e.at && d.tPlay){ pr=(H[R.step]&&H[R.step].at)||d.tPlay; pe=e.at-pr-(A().surprise?4000:500)   /* sorpresa: descontada la espera al azar */; if(v==null?pe>1000:pe>v) v=(a.rt+pe)/(a.k+1); }
+      if(!A().perTap && R.active===s && !R.fin && e.at && d.tPlay){   /* perTap: rt = media por toque, no se compara con lo que lleva de turno */ pr=(H[R.step]&&H[R.step].at)||d.tPlay; pe=e.at-pr-(A().surprise?4000:500)   /* sorpresa: descontada la espera al azar */; if(v==null?pe>1000:pe>v) v=(a.rt+pe)/(a.k+1); }
       if(v!=null) tx='media '+fmt(v);
     }
     if(v==null && a.f) v=isPts()?0:Infinity;
@@ -4004,7 +4005,7 @@ function drawB(g,t,lv){
 }
 function frame(stage,lab,idle){ stage.innerHTML='<div class="bcm'+(idle?' idle':'')+'"><canvas></canvas>'+(lab?'<div class="bcm-t">'+lab+'</div>':'')+'</div>'; return stage.firstChild; }
 window.MPA={ surprise:true,   /* 27-nov: sin aviso de a quien le toca */
-  id:'ballcoordination', name:'Ball Coordination',
+  perTap:true, id:'ballcoordination', name:'Ball Coordination',
   opts:function(){ return [ {k:'mo', label:'Juego', items:[['normal','Normal'],['extremo','Extremo']], def:'normal'}, {k:'n', label:'Dianas', items:[['15','15'],['30','30']], def:'15'} ]; },
   total:function(cfg){ return +cfg.n||15; },
   modeTxt:function(cfg){ return (cfg.mo==='extremo'?'Extremo':'Normal')+' · '+(cfg.n||15); },
